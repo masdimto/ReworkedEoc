@@ -14,7 +14,7 @@ namespace ReworkEoc
         public override string Name => "ReworkEoc";
         public override string Author => "Kamu";
         public override string Description => "Eye of Cthulhu 3-Phase Rework (Prismatic BloodShot, Radial Burst, Dash Boost Burst, 4-Corner Ambush)";
-        public override Version Version => new Version(2, 2, 0);
+        public override Version Version => new Version(2, 2, 1);
 
         // Pengaturan Umum
         private const int BloodShotDamage = 18;
@@ -95,7 +95,7 @@ namespace ReworkEoc
         private void SpawnBloodShot(NPC boss, Vector2 velocity, int damage = BloodShotDamage)
         {
             int proj = Projectile.NewProjectile(
-                boss.GetProjectileSource_FromThis(),
+                boss.GetSource_FromAI(),
                 boss.Center.X,
                 boss.Center.Y,
                 velocity.X,
@@ -125,7 +125,7 @@ namespace ReworkEoc
                 Vector2 spawnPos = boss.Center + offset;
 
                 int projIdx = Projectile.NewProjectile(
-                    boss.GetProjectileSource_FromThis(),
+                    boss.GetSource_FromAI(),
                     spawnPos.X,
                     spawnPos.Y,
                     0f,

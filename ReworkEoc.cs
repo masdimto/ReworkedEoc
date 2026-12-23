@@ -95,7 +95,7 @@ namespace ReworkEoc
         private void SpawnBloodShot(NPC boss, Vector2 velocity, int damage = BloodShotDamage)
         {
             int proj = Projectile.NewProjectile(
-                boss.GetSource_FromAI(),
+                null,
                 boss.Center.X,
                 boss.Center.Y,
                 velocity.X,
@@ -125,7 +125,7 @@ namespace ReworkEoc
                 Vector2 spawnPos = boss.Center + offset;
 
                 int projIdx = Projectile.NewProjectile(
-                    boss.GetSource_FromAI(),
+                    null,
                     spawnPos.X,
                     spawnPos.Y,
                     0f,

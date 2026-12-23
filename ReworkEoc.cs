@@ -14,7 +14,7 @@ namespace ReworkEoc
         public override string Name => "ReworkEoc";
         public override string Author => "Kamu";
         public override string Description => "Eye of Cthulhu 3-Phase Rework (Prismatic BloodShot, Spin Radial Burst, Dash Boost Burst, Stealth Corner Ambush & Frozen Servant Ambush)";
-        public override Version Version => new Version(2, 5, 0);
+        public override Version Version => new Version(2, 5, 1);
 
         // Pengaturan Damage Bertahap (Normal 2x | Expert 4x | Master 6x)
         private const int Phase1Damage = 7;                  // ~14 Normal | ~28 Expert | ~42 Master
@@ -23,6 +23,8 @@ namespace ReworkEoc
 
         // Pengaturan Umum
         private const float AmbushDistancePx = 30f * 16f;    // 30 tiles (480 px)
+        private const int CornerBoltCount = 5;               // Jumlah bolt per sudut (ubah ke 3 kalau dirasa terlalu ramai)
+        private const float CornerBoltSpread = 0.22f;        // Sudut sebaran antar bolt
         private readonly Random rng = new Random();
 
         // Timer (60 tick = 1 detik)
@@ -41,6 +43,7 @@ namespace ReworkEoc
         private readonly bool[] inCornerSequence = new bool[Main.maxNPCs];
         private readonly bool[] waitingDarkness = new bool[Main.maxNPCs];
         private readonly int[] cornerIndex = new int[Main.maxNPCs];
+        private readonly Vector2[] lockedCornerPos = new Vector2[Main.maxNPCs];
 
         private readonly uint[] nextShootTick = new uint[Main.maxNPCs];
         private readonly uint[] ambushTimer = new uint[Main.maxNPCs];
@@ -92,6 +95,7 @@ namespace ReworkEoc
             inCornerSequence[idx] = false;
             waitingDarkness[idx] = false;
             cornerIndex[idx] = 0;
+            lockedCornerPos[idx] = Vector2.Zero;
             nextShootTick[idx] = 0;
             ambushTimer[idx] = 0;
             hideAgainTick[idx] = 0;
@@ -308,7 +312,6 @@ namespace ReworkEoc
 
                 if (servantWaiting[s])
                 {
-                    // Tahan diam di tempat spawn selama fase dash
                     servant.velocity = Vector2.Zero;
                     if (Main.GameUpdateCount % 6 == 0)
                     {
@@ -318,7 +321,6 @@ namespace ReworkEoc
                 }
                 else if (servantCharging[s])
                 {
-                    // Kejar pemain dengan kecepatan ~2x lipat dari biasanya
                     int tIdx = servantTarget[s];
                     if (tIdx >= 0 && tIdx < Main.maxPlayers && Main.player[tIdx].active && !Main.player[tIdx].dead)
                     {
@@ -486,6 +488,7 @@ namespace ReworkEoc
                     waitingDarkness[i] = true;
                     inCornerSequence[i] = false;
                     cornerIndex[i] = 0;
+                    lockedCornerPos[i] = npc.Center;
                     ambushTimer[i] = Main.GameUpdateCount + DarknessDelayTicks;
 
                     npc.velocity = Vector2.Zero;
@@ -497,7 +500,18 @@ namespace ReworkEoc
 
                 if (waitingDarkness[i] || inCornerSequence[i])
                 {
+                    // Paksa diam total & tahan AI dash bawaan
+                    npc.Center = lockedCornerPos[i];
                     npc.velocity = Vector2.Zero;
+                    npc.ai[1] = 0f;
+                    npc.ai[2] = 0f;
+                    npc.ai[3] = 0f;
+
+                    if (Main.GameUpdateCount % 2 == 0)
+                    {
+                        npc.netUpdate = true;
+                        NetMessage.SendData(23, -1, -1, null, npc.whoAmI);
+                    }
 
                     if (hideAgainTick[i] > 0 && Main.GameUpdateCount >= hideAgainTick[i])
                     {
@@ -519,12 +533,15 @@ namespace ReworkEoc
                     ApplyDarknessNearby(npc, 300);
 
                     Vector2 offset = Corners[cornerIndex[i]] * AmbushDistancePx;
-                    npc.Center = target.Center + offset;
+                    lockedCornerPos[i] = target.Center + offset;
+                    npc.Center = lockedCornerPos[i];
                     npc.velocity = Vector2.Zero;
+                    npc.ai[1] = 0f;
+                    npc.ai[2] = 0f;
                     SetBossVisibility(npc, true);
                     hideAgainTick[i] = Main.GameUpdateCount + CornerVisibleTicks;
 
-                    FireAimedBurst(npc, target, 3, 9f, 0.18f, Phase3Damage);
+                    FireAimedBurst(npc, target, CornerBoltCount, 9f, CornerBoltSpread, Phase3Damage);
 
                     cornerIndex[i]++;
                     if (cornerIndex[i] >= Corners.Length)
@@ -544,7 +561,6 @@ namespace ReworkEoc
                 }
                 else if (!inCornerSequence[i] && !waitingDarkness[i])
                 {
-                    // Jeda 15 detik (fase dash biasa setelah corner selesai)
                     if (Main.GameUpdateCount < ambushTimer[i])
                     {
                         bool isDashingNow = npc.velocity.Length() >= 10f;
@@ -558,12 +574,11 @@ namespace ReworkEoc
                     }
                     else
                     {
-                        // Fase dash selesai -> lepas semua Servant untuk mengejar 2x cepat!
                         ReleaseServants(target);
 
-                        // Lanjut kembali ke siklus Darkness + Corner Ambush
                         waitingDarkness[i] = true;
                         wasDashing[i] = false;
+                        lockedCornerPos[i] = npc.Center;
                         ambushTimer[i] = Main.GameUpdateCount + DarknessDelayTicks;
                         npc.velocity = Vector2.Zero;
                         SetBossVisibility(npc, false);
